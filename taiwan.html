@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台灣大航海：勢力交鋒</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <!-- Chosen Palette: Maritime Parchment (基於海洋的藍色、羊皮紙的米色，以及代表荷蘭/鄭氏的琥珀色) -->
+    <!-- Application Structure Plan: 採用「勢力導向」的標籤頁(Tab)結構。頂部導覽列分為「原住民」、「荷西勢力」、「鄭氏王朝」和「時空測驗」四個區塊。點擊標籤會切換下方的主內容區域，讓學生可以非線性地探索各方勢力的觀點。這種結構有助於國中生釐清大航海時代多方勢力並存的複雜情況。測驗區採用互動卡片設計，提供即時反饋，符合學習目標。 -->
+    <!-- Visualization & Content Choices: 
+        1. 勢力分佈圖 (Image): 報告中提到荷西分佔南北。目標：空間組織。方法：使用使用者提供的真實歷史地圖 `800px-Dutch_and_Spanish_Taiwan.png`。互動：無，純展示。理由：直觀展示地理概念。
+        2. 勢力時間軸 (Chart.js Bar Chart): 報告中提到多方勢力時間重疊。目標：時間比較。方法：使用 Chart.js 的水平長條圖，顯示原住民、西班牙、荷蘭、鄭氏的統治區間。互動：滑鼠懸停(Hover)顯示確切年份。理由：清晰呈現各勢力「同時存在」與「接替」的關係，這是本章節的重點。
+        3. 測驗卡 (HTML/JS Interaction): 報告要求確認學習效果。目標：知識複習。方法：使用 JS 驅動的 HTML 卡片。卡片顯示問題與選項，點擊選項後，JS 會檢查答案、顯示「正確/錯誤」反饋與「詳解」，並顯示「下一題」按鈕。理由：即時反饋是最好的學習方式。
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background-color: #FDFBF6; /* 羊皮紙米色 */
+        }
+        .nav-button {
+            transition: all 0.3s ease;
+            border-bottom: 4px solid transparent;
+        }
+        .nav-button.active {
+            border-bottom-color: #F59E0B; /* 琥珀色 500 */
+            color: #B45309; /* 琥珀色 800 */
+            font-weight: 700;
+        }
+        .era-content {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        /* Gemini 按鈕樣式 */
+        .gemini-button {
+            display: inline-block;
+            background-color: #F59E0B; /* Amber 500 */
+            color: white;
+            font-weight: 600;
+            padding: 8px 12px;
+            border-radius: 8px;
+            transition: all 0.2s ease;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-top: 1rem;
+        }
+        .gemini-button:hover {
+            background-color: #D97706; /* Amber 600 */
+            transform: translateY(-1px);
+        }
+
+        /* 測驗卡片樣式 */
+        .quiz-card {
+            background-color: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            max-width: 600px;
+            margin: 2rem auto;
+            padding: 1.5rem 2rem;
+            border-top: 5px solid #F59E0B; /* 琥珀色 */
+        }
+        .option-btn {
+            display: block;
+            width: 100%;
+            text-align: left;
+            padding: 0.75rem 1rem;
+            margin-bottom: 0.5rem;
+            border: 2px solid #E5E7EB; /* 灰 200 */
+            border-radius: 8px;
+            transition: all 0.2s ease;
+        }
+        .option-btn:hover:not(:disabled) {
+            border-color: #F59E0B; /* 琥珀色 500 */
+            background-color: #FFFBEB; /* 琥珀色 50 */
+        }
+        .option-btn:disabled {
+            cursor: not-allowed;
+        }
+        .option-btn.correct {
+            background-color: #D1FAE5; /* 綠 100 */
+            border-color: #10B981; /* 綠 500 */
+            color: #065F46; /* 綠 800 */
+            font-weight: bold;
+        }
+        .option-btn.wrong {
+            background-color: #FEE2E2; /* 紅 100 */
+            border-color: #EF4444; /* 紅 500 */
+            color: #991B1B; /* 紅 800 */
+            font-weight: bold;
+        }
+        .feedback-box {
+            padding: 1rem;
+            border-radius: 8px;
+            margin-top: 1rem;
+        }
+        .feedback-box.correct {
+            background-color: #ECFDF5; /* 綠 50 */
+            border: 1px solid #10B981; /* 綠 500 */
+        }
+        .feedback-box.wrong {
+            background-color: #FEF2F2; /* 紅 50 */
+            border: 1px solid #EF4444; /* 紅 500 */
+        }
+        .next-btn {
+            background-color: #F59E0B; /* 琥珀色 500 */
+            color: white;
+            font-weight: 600;
+            padding: 0.5rem 1.5rem;
+            border-radius: 8px;
+            transition: background-color 0.2s ease;
+            float: right;
+            margin-top: 1rem;
+        }
+        .next-btn:hover {
+            background-color: #D97706; /* 琥珀色 600 */
+        }
+        .chart-container {
+            position: relative; 
+            width: 100%; 
+            max-width: 800px; 
+            margin-left: auto; 
+            margin-right: auto; 
+            height: 300px; 
+            max-height: 400px;
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <header class="bg-white shadow-sm sticky top-0 z-10">
+        <div class="container mx-auto px-4 py-4">
+            <h1 class="text-3xl font-bold text-center text-amber-800">台灣大航海：勢力交鋒 (1624-1683)</h1>
+            <p class="text-center text-zinc-600 mt-1">這座島嶼上，誰來了？誰走了？又留下了什麼？</p>
+        </div>
+
+        <!-- 主導覽列 -->
+        <nav class="bg-amber-50 border-b border-amber-200">
+            <div class="container mx-auto flex justify-center space-x-4 sm:space-x-8">
+                <button class="nav-button active py-3 px-2 sm:px-4 text-sm sm:text-lg font-medium text-zinc-600 hover:text-amber-700" data-target="content-indigenous">
+                    🏝️ 島嶼的主人
+                </button>
+                <button class="nav-button py-3 px-2 sm:px-4 text-sm sm:text-lg font-medium text-zinc-600 hover:text-amber-700" data-target="content-outsiders">
+                    ⛵ 紅毛的商船
+                </button>
+                <button class="nav-button py-3 px-2 sm:px-4 text-sm sm:text-lg font-medium text-zinc-600 hover:text-amber-700" data-target="content-zheng">
+                    👑 反清的王國
+                </button>
+                <button class="nav-button py-3 px-2 sm:px-4 text-sm sm:text-lg font-medium text-zinc-600 hover:text-amber-700" data-target="content-quiz">
+                    🧠 時空小測驗
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <main class="container mx-auto p-4 md:p-8">
+        
+        <!-- 內容區塊 1: 島嶼的主人 (原住民) -->
+        <section id="content-indigenous" class="era-content">
+            <h2 class="text-3xl font-bold text-emerald-700 mb-4">🏝️ 島嶼的主人：原住民</h2>
+            <p class="text-lg text-zinc-700 mb-6">在外來者抵達之前，台灣早已是數百個原住民部落的家園。他們有自己的語言、信仰和生活方式，是這片土地最早的主人。</p>
+
+            <div class="grid md:grid-cols-2 gap-6">
+                <!-- 左側：介紹 -->
+                <div class="space-y-4">
+                    <div class="bg-white p-5 rounded-lg shadow-md border-l-4 border-emerald-500">
+                        <h3 class="text-xl font-semibold mb-2">多元的文化</h3>
+                        <p>從北部的凱達格蘭族、西拉雅族，到東部的噶瑪蘭族，各族群依山傍海，發展出獨特的文化。他們是優秀的獵人、漁夫和農夫。</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-lg shadow-md border-l-4 border-emerald-500">
+                        <h3 class="text-xl font-semibold mb-2">與「外來者」的相遇</h3>
+                        <p>17世紀，荷蘭人與西班牙人的到來，徹底改變了他們的生活。原住民開始了與「紅毛」的貿易（例如交換鹿皮和鐵器），但也面Lin了土地的競爭與外來宗教的傳入（例如荷蘭人推動的「新港文書」）。</p>
+                        <div class="mt-4">
+                            <a href="https://ihc.cip.gov.tw/EJournal/EJournalCat/46" target="_blank" rel="noopener noreferrer" class="inline-block bg-emerald-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-emerald-700 transition-colors">
+                                延伸閱讀：深入認識新港文書
+                            </a>
+                        </div>
+                    </div>
+                    <div class="bg-white p-5 rounded-lg shadow-md border-l-4 border-emerald-500">
+                        <h3 class="text-xl font-semibold mb-2">✨ AI 歷史學家</h3>
+                        <p>想聽聽更多關於「新港文書」的故事嗎？</p>
+                        <button class="gemini-button" data-prompt="你是一位對國中生說故事的歷史學家。請用生動有趣的方式，講一個關於荷蘭傳教士如何與西拉雅族互動，並創造「新港文書」的短篇故事。">
+                            AI 聊聊：荷蘭人與西拉雅族
+                        </button>
+                    </div>
+                </div>
+                <!-- 右側：圖片 -->
+                <div class="bg-white p-5 rounded-lg shadow-md flex flex-col justify-center items-center">
+                    <img src="https://ihc.cip.gov.tw/ihcfile/EJournals/3/Content/201206-2-1.jpg" alt="新港文書（一張古老的契約文件，左側有地圖，右側有羅馬拼音和漢字）" class="w-full h-auto rounded-lg shadow-inner mb-4 border border-zinc-200" onerror="this.onerror=null; this.src='https://placehold.co/400x300/FDFBF6/B45309?text=圖片載入失敗'; this.alt='新港文書圖片載入失敗'">
+                    <p class="text-center text-sm text-zinc-600">荷蘭傳教士為了傳教，曾用羅馬拼音來拼寫西拉雅族的語言，留下了珍貴的「新港文書」（如圖，為一張土地契約）。</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- 內容區塊 2: 紅毛的商船 (荷西) -->
+        <section id="content-outsiders" class="era-content hidden">
+            <h2 class="text-3xl font-bold text-blue-700 mb-4">⛵ 紅毛的商船：荷蘭與西班牙</h2>
+            <p class="text-lg text-zinc-700 mb-6">17世紀，台灣登上了世界地圖！歐洲的两大強權——荷蘭與西班牙——為了貿易利益，先後在台灣建立據點。</p>
+
+            <div class="grid md:grid-cols-2 gap-6 mb-8">
+                <!-- 左側：介紹 -->
+                <div class="space-y-4">
+                    <div class="bg-white p-5 rounded-lg shadow-md border-l-4 border-blue-500">
+                        <h3 class="text-xl font-semibold mb-2">荷蘭東印度公司 (VOC)</h3>
+                        <p>1624年，荷蘭人在「大員」（今台南安平）建立了「熱蘭遮城」。他們來的目的不是殖民，而是**做生意**！他們向原住民收購鹿皮，並招募漢人來台種植蔗糖，把台灣當作亞洲的貿易轉運站。</p>
+                        <img src="https://www.gjtaiwan.com/new/wp-content/uploads/2019/05/22467737_875706405932512_1297216465969679163_o.jpg" alt="熱蘭遮城示意圖" class="w-full h-auto rounded-lg shadow-inner mt-4" onerror="this.onerror=null; this.src='https://placehold.co/400x200/60A5FA/1E40AF?text=圖片載入失敗'; this.alt='熱蘭遮城圖片載入失敗'">
+                    </div>
+                    <div class="bg-white p-5 rounded-lg shadow-md border-l-4 border-orange-400">
+                        <h3 class="text-xl font-semibold mb-2">西班牙的據點</h3>
+                        <p>荷蘭人來台不久，西班牙人也在1626年佔領了台灣北部（今雞籠、淡水），建立了「聖多明哥城」。他們也想分享貿易利潤並傳播天主教。不過，在1642年，荷蘭人北上將西班牙人趕走了。</p>
+                        <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/f/f5/Flag_of_Cross_of_Burgundy.svg/250px-Flag_of_Cross_of_Burgundy.svg.png" alt="西班牙勃艮第十字旗" class="w-auto h-24 rounded-lg shadow-inner mt-4" onerror="this.onerror=null; this.src='https://placehold.co/250x167/FDBA74/9A3412?text=圖片載入失敗'; this.alt='西班牙旗幟圖片載入失敗'">
+                    </div>
+                    <div class="bg-white p-5 rounded-lg shadow-md border-l-4 border-blue-500">
+                        <h3 class="text-xl font-semibold mb-2">✨ AI 歷史學家</h3>
+                        <p>想像一下，當時在熱蘭遮城的生活是什麼樣子？</p>
+                        <button class="gemini-button" data-prompt="你是一位對國中生說故事的歷史學家。請用生動有趣的方式，描寫1640年代，在台南「熱蘭遮城」裡，一個荷蘭商人的一天會是什麼樣子？">
+                            AI 聊聊：熱蘭遮城的一天
+                        </button>
+                    </div>
+                </div>
+                <!-- 右側：地圖 -->
+                <div class="bg-white p-5 rounded-lg shadow-md">
+                    <h3 class="text-xl font-semibold mb-2 text-center">17世紀荷西勢力圖</h3>
+                    <p class="text-center text-sm text-zinc-600 mb-4">荷蘭在南部，西班牙在北部，形成了短暫的「南北對峙」。</p>
+                    <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/1/5/Dutch_and_Spanish_Taiwan.png/800px-Dutch_and_Spanish_Taiwan.png" 
+                         alt="17世紀荷蘭與西班牙在台灣的勢力範圍地圖" 
+                         class="w-full h-auto rounded-lg shadow-inner border border-zinc-200" 
+                         onerror="this.onerror=null; this.src='https://placehold.co/400x300/E0F2FE/1E40AF?text=地圖載入失敗'; this.alt='地圖圖片載入失敗'">
+                </div>
+            </div>
+            
+            <h3 class="text-2xl font-bold text-zinc-800 mb-4 text-center">勢力交鋒時間軸</h3>
+            <p class="text-center text-zinc-600 mb-4">從這張圖可以看出，荷蘭、西班牙和鄭氏的統治時間，其實都非常短暫！</p>
+            <div class="chart-container bg-white p-4 rounded-lg shadow-inner">
+                <canvas id="timelineChart"></canvas>
+            </div>
+        </section>
+
+        <!-- 內容區塊 3: 反清的王國 (鄭氏) -->
+        <section id="content-zheng" class="era-content hidden">
+            <h2 class="text-3xl font-bold text-red-700 mb-4">👑 反清的王國：鄭氏家族</h2>
+            <p class="text-lg text-zinc-700 mb-6">當荷蘭人在台灣的統治看似穩固時，一位來自中國的將軍——鄭成功，正將目光投向這片土地。</p>
+
+            <div class="grid md:grid-cols-2 gap-6">
+                <!-- 左側：圖片 -->
+                <div class="bg-white p-5 rounded-lg shadow-md flex flex-col justify-center items-center">
+                    <img src="https://img.ltn.com.tw/Upload/news/600/2008/08/18/183.jpg" alt="鄭成功畫像" class="w-full h-auto rounded-lg shadow-inner mb-4" onerror="this.onerror=null; this.src='httpshttps://placehold.co/400x300/F87171/991B1B?text=圖片載入失敗'; this.alt='鄭成功畫像圖片載入失敗'">
+                    <h3 class="text-xl font-semibold text-center">鄭成功 (國姓爺)</h3>
+                    <p class="text-center text-sm text-zinc-600">為了「反清復明」，他需要一個穩定的基地。</p>
+                </div>
+                <!-- 右側：介紹 -->
+                <div class="space-y-4">
+                    <div class="bg-white p-5 rounded-lg shadow-md border-l-4 border-red-500">
+                        <h3 class="text-xl font-semibold mb-2">登陸與圍城</h3>
+                        <p>1661年，鄭成功率領大軍從台南鹿耳門登陸，包圍了荷蘭人的「熱蘭遮城」。經過9個月的苦戰，荷蘭人在1662年投降，結束了在台38年的統治。</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-lg shadow-md border-l-4 border-red-500">
+                        <h3 class="text-xl font-semibold mb-2">鄭氏三代的經營</h3>
+                        <p>台灣成為了鄭氏「反清復明」的基地。從鄭成功、鄭經到鄭克塽，鄭氏家族在台經營了22年。他們建立了台灣第一個漢人政權，設立行政組織，並帶來了大量的漢人移民與開墾技術。</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-lg shadow-md border-l-4 border-zinc-400">
+                        <h3 class="text-xl font-semibold mb-2">王朝的終結</h3>
+                        <p>1683年，清朝大將施琅率軍攻台，鄭克塽投降。鄭氏王朝結束，台灣正式被納入清朝版圖。</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-lg shadow-md border-l-4 border-red-500">
+                        <h3 class="text-xl font-semibold mb-2">✨ AI 歷史學家</h3>
+                        <p>那場決定台灣命運的圍城戰，到底有多緊張？</p>
+                        <button class="gemini-button" data-prompt="你是一位對國中生說故事的歷史學家。請用生動有趣、充滿張力的方式，講述鄭成功圍攻熱蘭遮城時，荷蘭人（如揆一）和鄭成功軍隊各自的心情與挑戰。">
+                            AI 聊聊：圍城九個月
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 內容區塊 4: 時空小測驗 -->
+        <section id="content-quiz" class="era-content hidden">
+            <h2 class="text-3xl font-bold text-amber-700 mb-2 text-center">🧠 時空小測驗</h2>
+            <p class="text-lg text-zinc-700 mb-6 text-center">你都學會了嗎？來挑戰看看吧！</p>
+
+            <div id="quiz-card" class="quiz-card">
+                <h3 id="question-text" class="text-2xl font-bold text-zinc-800 mb-6">這是問題文字...</h3>
+                
+                <div id="options-container" class="space-y-3">
+                    <!-- 選項會由 JS 動態產生 -->
+                </div>
+
+                <div id="feedback-container" class="hidden mt-6">
+                    <h4 id="feedback-title" class="text-xl font-bold"></h4>
+                    <p id="explanation-text" class="text-zinc-700 mt-2"></p>
+                </div>
+
+                <button id="next-question-btn" class="next-btn hidden">
+                    下一題 &rarr;
+                </button>
+            </div>
+
+            <div id="quiz-complete" class="quiz-card text-center hidden">
+                <h3 class="text-2xl font-bold text-amber-700 mb-4">恭喜你，完成所有挑戰！</h3>
+                <p class="text-lg text-zinc-700 mb-6">你對大航海時代的台灣有更深的了解了！</p>
+                <button id="restart-quiz-btn" class="next-btn" style="float: none;">
+                    再玩一次
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Gemini Modal -->
+    <div id="gemini-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[100] flex justify-center items-center p-4 transition-opacity duration-300">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] flex flex-col">
+            <div class="flex justify-between items-center p-4 border-b border-zinc-200">
+                <h3 class="text-xl font-bold text-amber-800">✨ AI 歷史學家 說故事</h3>
+                <button id="close-modal-btn" class="text-zinc-500 hover:text-zinc-800 text-3xl leading-none">&times;</button>
+            </div>
+            <div id="modal-content" class="p-6 overflow-y-auto space-y-4">
+                <div id="modal-loader" class="hidden text-center py-8">
+                    <div class="inline-block animate-spin rounded-full h-10 w-10 border-b-2 border-amber-600"></div>
+                    <p class="mt-3 text-zinc-600">AI 歷史學家正在構思故事中，請稍候...</p>
+                </div>
+                <div id="modal-result" class="text-zinc-800 leading-relaxed" style="white-space: pre-wrap;"></div>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            
+            // --- 導覽列(Tab)切換邏輯 ---
+            const navButtons = document.querySelectorAll('.nav-button');
+            const contentSections = document.querySelectorAll('.era-content');
+
+            navButtons.forEach(button => {
+                button.addEventListener('click', () => {
+                    const targetId = button.dataset.target;
+
+                    // 隱藏所有內容
+                    contentSections.forEach(section => {
+                        section.classList.add('hidden');
+                    });
+
+                    // 移除所有按鈕的 active 狀態
+                    navButtons.forEach(btn => {
+                        btn.classList.remove('active');
+                    });
+
+                    // 顯示目標內容
+                    document.getElementById(targetId).classList.remove('hidden');
+                    // 標記目前按鈕
+                    button.classList.add('active');
+                });
+            });
+
+            // --- 時間軸(Timeline)圖表邏輯 ---
+            const timelineCtx = document.getElementById('timelineChart');
+            if (timelineCtx) {
+                const timelineData = {
+                    labels: ['台灣原住民', '西班牙 (北部)', '荷蘭 (南部)', '鄭氏王朝'],
+                    datasets: [{
+                        label: '統治時間',
+                        data: [
+                            { x: [1, 50], y: '台灣原住民' }, // 假設一個很長的基底
+                            { x: [1626, 1642], y: '西班牙 (北部)' },
+                            { x: [1624, 1662], y: '荷蘭 (南部)' },
+                            { x: [1662, 1683], y: '鄭氏王朝' },
+                        ],
+                        backgroundColor: [
+                            'rgba(16, 185, 129, 0.6)', // 綠 (原住民)
+                            'rgba(249, 115, 22, 0.6)',  // 橘 (西班牙)
+                            'rgba(59, 130, 246, 0.6)',  // 藍 (荷蘭)
+                            'rgba(239, 68, 68, 0.6)',   // 紅 (鄭氏)
+                        ],
+                        borderColor: [
+                            'rgba(16, 185, 129, 1)',
+                            'rgba(249, 115, 22, 1)',
+                            'rgba(59, 130, 246, 1)',
+                            'rgba(239, 68, 68, 1)',
+                        ],
+                        borderWidth: 1,
+                        barPercentage: 0.6,
+                        categoryPercentage: 0.7
+                    }]
+                };
+
+                new Chart(timelineCtx, {
+                    type: 'bar',
+                    data: timelineData,
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                display: false
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        const item = context.raw;
+                                        if (item.y === '台灣原住民') {
+                                            return ' 遠古 ~ 至今';
+                                        }
+                                        return ` ${item.x[0]} - ${item.x[1]} 年`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                min: 1600,
+                                max: 1700,
+                                title: {
+                                    display: true,
+                                    text: '年份 (西元)'
+                                }
+                            },
+                            y: {
+                                ticks: {
+                                    font: {
+                                        size: 14
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            // --- 測驗卡(Quiz)邏輯 ---
+            const quizData = [
+                {
+                    question: "17世紀荷蘭人來到台灣，最想做的「生意」是什麼？",
+                    options: ["傳播天主教", "種植稻米", "收購鹿皮與蔗糖", "建立軍事基地"],
+                    correct: 2,
+                    explanation: "荷蘭東印度公司(VOC)是一個「商業公司」，他們來台灣的主要目的是為了貿易。鹿皮和蔗糖是當時利潤極高的商品！"
+                },
+                {
+                    question: "1662年，是誰打敗了荷蘭人，建立了台灣第一個漢人政權？",
+                    options: ["西班牙人", "鄭成功", "清朝的施琅", "原住民"],
+                    correct: 1,
+                    explanation: "鄭成功為了「反清復明」，率軍渡海，圍攻熱蘭遮城，迫使荷蘭人投降，開啟了「明鄭時期」。"
+                },
+                {
+                    question: "在大航海時代，西班牙人主要在台灣的哪個區域活動？",
+                    options: ["北部 (淡水、雞籠)", "南部 (大員、安平)", "東部 (花蓮、台東)", "中部 (台中、南投)"],
+                    correct: 0,
+                    explanation: "西班牙人佔領了台灣北部，建立了聖多明哥城（今淡水紅毛城）。荷蘭人則在南部（台南）。"
+                },
+                {
+                    question: "荷蘭人建立的「熱蘭遮城」，大概在今天台灣的哪個城市？",
+                    options: ["台北", "高雄", "基隆", "台南"],
+                    correct: 3,
+                    explanation: "熱蘭遮城位於「大員」，也就是今天的台南安平，現在被稱為「安平古堡」。"
+                },
+                {
+                    question: "鄭成功家族為什麼要來台灣？",
+                    options: ["為了尋找黃金", "為了和原住民做朋友", "為了當作「反清復明」的基地", "為了躲避颱風"],
+                    correct: 2,
+                    explanation: "鄭成功在中國東南沿海對抗清朝失敗後，需要一個穩定的後方基地來繼續他的反清事業，因此選擇了當時由荷蘭人控制的台灣。"
+                }
+            ];
+
+            let currentQuestionIndex = 0;
+            const questionText = document.getElementById('question-text');
+            const optionsContainer = document.getElementById('options-container');
+            const feedbackContainer = document.getElementById('feedback-container');
+            const feedbackTitle = document.getElementById('feedback-title');
+            const explanationText = document.getElementById('explanation-text');
+            const nextQuestionBtn = document.getElementById('next-question-btn');
+            const quizCard = document.getElementById('quiz-card');
+            const quizComplete = document.getElementById('quiz-complete');
+            const restartQuizBtn = document.getElementById('restart-quiz-btn');
+
+            function loadQuestion(index) {
+                // 重置狀態
+                feedbackContainer.classList.add('hidden');
+                nextQuestionBtn.classList.add('hidden');
+                optionsContainer.innerHTML = '';
+
+                if (index >= quizData.length) {
+                    // 測驗完成
+                    quizCard.classList.add('hidden');
+                    quizComplete.classList.remove('hidden');
+                    return;
+                }
+
+                // 顯示卡片
+                quizCard.classList.remove('hidden');
+                quizComplete.classList.add('hidden');
+
+                const q = quizData[index];
+                questionText.textContent = q.question;
+
+                q.options.forEach((option, i) => {
+                    const button = document.createElement('button');
+                    button.className = 'option-btn';
+                    button.textContent = `(${String.fromCharCode(65 + i)}) ${option}`; // (A), (B), (C)...
+                    button.dataset.index = i;
+                    button.addEventListener('click', checkAnswer);
+                    optionsContainer.appendChild(button);
+                });
+            }
+
+            function checkAnswer(e) {
+                const selectedIndex = parseInt(e.target.dataset.index);
+                const correctIndex = quizData[currentQuestionIndex].correct;
+                const optionButtons = optionsContainer.querySelectorAll('.option-btn');
+
+                // 停用所有按鈕
+                optionButtons.forEach(btn => {
+                    btn.disabled = true;
+                });
+
+                // 顯示反饋
+                feedbackContainer.classList.remove('hidden');
+                if (selectedIndex === correctIndex) {
+                    e.target.classList.add('correct');
+                    feedbackTitle.textContent = '🎉 答對了！';
+                    feedbackContainer.className = 'feedback-box correct';
+                    explanationText.textContent = quizData[currentQuestionIndex].explanation;
+                } else {
+                    e.target.classList.add('wrong');
+                    // 標示正確答案
+                    optionButtons[correctIndex].classList.add('correct');
+                    feedbackTitle.textContent = '🤔 差一點！';
+                    feedbackContainer.className = 'feedback-box wrong';
+                    explanationText.textContent = quizData[currentQuestionIndex].explanation;
+                }
+
+                // 顯示下一題按鈕
+                nextQuestionBtn.classList.remove('hidden');
+            }
+
+            nextQuestionBtn.addEventListener('click', () => {
+                currentQuestionIndex++;
+                loadQuestion(currentQuestionIndex);
+            });
+
+            restartQuizBtn.addEventListener('click', () => {
+                currentQuestionIndex = 0;
+                loadQuestion(currentQuestionIndex);
+            });
+
+            // 初始載入
+            loadQuestion(currentQuestionIndex);
+
+            // --- Gemini Modal 邏輯 ---
+            const modal = document.getElementById('gemini-modal');
+            const modalLoader = document.getElementById('modal-loader');
+            const modalResult = document.getElementById('modal-result');
+            const closeModalBtn = document.getElementById('close-modal-btn');
+            const geminiButtons = document.querySelectorAll('.gemini-button');
+
+            function showModal() {
+                modal.classList.remove('hidden');
+            }
+
+            function hideModal() {
+                modal.classList.add('hidden');
+            }
+
+            closeModalBtn.addEventListener('click', hideModal);
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    hideModal();
+                }
+            });
+
+Example of Angular Code:
+           const systemPrompt = "你是一位友善且知識淵博的歷史學家，專門為13歲的青少年講述生動有趣的台灣歷史故事。你的回答應該簡潔、有教育性（約150-200字），並充滿畫面感。請使用繁體中文。";
+            const apiKey = ""; 
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+            async function callGeminiAPI(userQuery, retries = 3, delay = 1000) {
+                const payload = {
+                    contents: [{ parts: [{ text: userQuery }] }],
+                    systemInstruction: {
+                        parts: [{ text: systemPrompt }]
+                    },
+                };
+
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        if (response.status === 429 && retries > 0) {
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            return callGeminiAPI(userQuery, retries - 1, delay * 2);
+                        }
+                        throw new Error(`API 請求失敗，狀態碼: ${response.status}`);
+                    }
+
+                    const result = await response.json();
+                    const candidate = result.candidates?.[0];
+
+                    if (candidate && candidate.content?.parts?.[0]?.text) {
+                        return candidate.content.parts[0].text;
+                    } else {
+                        throw new Error('從 API 收到的回應格式無效。');
+                    }
+                } catch (error) {
+                    console.error('Gemini API 呼叫失敗:', error);
+                    throw error;
+                }
+            }
+
+            geminiButtons.forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const userPrompt = btn.dataset.prompt;
+                    showModal();
+                    modalResult.innerHTML = '';
+                    modalLoader.classList.remove('hidden');
+                    try {
+                        const responseText = await callGeminiAPI(userPrompt);
+                        modalResult.textContent = responseText;
+                    } catch (error) {
+                        modalResult.textContent = '發生錯誤，AI 歷史學家目前無法回應，請稍後再試。';
+                    } finally {
+                        modalLoader.classList.add('hidden');
+                    }
+                });
+            });
+
+        });
+    </script>
+</body>
+</html>
